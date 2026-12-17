@@ -41,6 +41,14 @@ dev = [
     "twine",
 ]
 
+# Supply-chain age gate: never resolve a release younger than 7 days. Declared in the repo, not only in a
+# global uv config, so CI and contributors inherit the same resolution: a global-only gate makes the lock
+# unreproducible, since uv detects the missing setting off-machine and `--locked` fails. Relative, not a
+# fixed date: the intent is an ongoing "nothing younger than 7 days", not a frozen cutoff. A local relock
+# rolls back a committed version younger than the window; it self-heals as the version ages past it.
+[tool.uv]
+exclude-newer = "7 days"
+
 [project.urls]
 "Homepage" = "https://github.com/folded/seq-smith"
 "Bug Tracker" = "https://github.com/folded/seq-smith/issues"
@@ -58,7 +66,6 @@ indent-width = 4
 [tool.ruff.lint]
 select = ["A", "B", "C",  "E", "F", "G", "I", "N", "Q", "S", "W", "ANN", "ARG", "BLE", "COM", "DJ", "DTZ", "ERA", "EXE", "ICN", "ISC", "NPY", "PD", "PGH", "PIE", "PL", "PT", "PYI", "RET", "RSE", "RUF", "SIM", "SLF", "TCH", "TID", "UP", "YTT"]
 ignore = [
-    "ANN101",  # missing-type-self
     "PD011",   # pandas-use-of-dot-values (false positive)
 ]
 fixable = ["A", "B", "C", "D", "E", "F", "G", "I", "N", "Q", "S", "T", "W", "ANN", "ARG", "BLE", "COM", "DJ", "DTZ", "ERA", "EXE", "FBT", "ICN", "ISC", "NPY", "PD", "PGH", "PIE", "PL", "PT", "PYI", "RET", "RSE", "RUF", "SIM", "SLF", "TCH", "TID", "UP", "YTT"]
@@ -84,12 +91,27 @@ python_version = "3.11"
 [tool.cibuildwheel]
 build = "cp310-* cp311-* cp312-* cp313-*"
 skip = "*-musllinux*"
+# maturin invokes cargo inside cibuildwheel, so --locked has to reach it
+# through the build environment; without it the wheel is built from a freshly
+# resolved graph, not the committed Cargo.lock.
+environment = { MATURIN_PEP517_ARGS = "--locked" }
 
 [tool.cibuildwheel.linux]
 archs = ["x86_64", "aarch64"]
 
 [tool.cibuildwheel.macos]
 archs = ["x86_64", "arm64"]
+
+# The oldest macOS each architecture's wheel can run on. Left unset, the
+# x86_64 wheel is tagged 10.9 and delocate refuses the Rust library's higher
+# minimum; set below these, cibuildwheel raises it and warns on every build.
+[[tool.cibuildwheel.overrides]]
+select = "*-macosx_x86_64"
+environment = { MATURIN_PEP517_ARGS = "--locked", MACOSX_DEPLOYMENT_TARGET = "10.13" }
+
+[[tool.cibuildwheel.overrides]]
+select = "*-macosx_arm64"
+environment = { MATURIN_PEP517_ARGS = "--locked", MACOSX_DEPLOYMENT_TARGET = "11.0" }
 
 [tool.cibuildwheel.windows]
 archs = ["AMD64"]

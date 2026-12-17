@@ -4,65 +4,102 @@ on:
   release:
     types: [created]
 
+permissions:
+  contents: read
+
 jobs:
+  check_version:
+    # The tag is the release's name; the wheel's and the crate's versions come from their manifests.
+    # They must agree, or PyPI shows one version and the repository another.
+    name: Tag matches the versions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The runner's own Python parses both manifests, so the check needs no tool installed and no
+      # pattern that a second `version =` line could fool.
+      - name: Check the tag against pyproject.toml and Cargo.toml
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import sys
+          import tomllib
+
+          def load(path):
+              with open(path, "rb") as manifest:
+                  return tomllib.load(manifest)
+
+          tag = os.environ["TAG"]
+          versions = {
+              "pyproject.toml": load("pyproject.toml")["project"]["version"],
+              "Cargo.toml": load("Cargo.toml")["package"]["version"],
+          }
+          wrong = {path: version for path, version in versions.items() if f"v{version}" != tag}
+          if wrong:
+              print(f"::error::tag {tag} does not match {wrong}")
+              sys.exit(1)
+          print(f"tag {tag} matches {versions}")
+          PY
+
   build_wheels:
     name: Build wheels on ${{ matrix.os }}
+    needs: check_version
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-    env:
-      MACOSX_DEPLOYMENT_TARGET: "10.12"
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
-          python-version: '3.10'
+          python-version: '3.11'
 
       - name: Set up QEMU
         if: matrix.os == 'ubuntu-latest'
-        uses: docker/setup-qemu-action@v3
+        uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
         with:
           platforms: all
 
+      # rustup ships on every GitHub runner image; actions-rs/toolchain was
+      # archived in 2023 and an unmaintained action is a takeover vector.
       - name: Install Rust toolchain
-        uses: actions-rs/toolchain@v1
-        with:
-            toolchain: stable
-            override: true
+        run: rustup toolchain install stable --profile minimal && rustup default stable
 
       - name: Add macos target
         if: matrix.os == 'macos-latest'
         run: rustup target add x86_64-apple-darwin
 
       - name: Install dependencies
-        run: pip install cibuildwheel
+        run: pip install "cibuildwheel==2.23.4"
 
       - name: Build wheels
         run: cibuildwheel --output-dir wheelhouse
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: wheels-${{ matrix.os }}
           path: ./wheelhouse/*.whl
 
   build_sdist:
     name: Build sdist
+    needs: check_version
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
-          python-version: '3.10'
+          python-version: '3.11'
       - name: Install maturin
-        run: pip install maturin
+        run: pip install "maturin==1.14.1"
       - name: Build sdist
         run: maturin sdist --out dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: sdist
           path: dist
@@ -75,12 +112,12 @@ jobs:
       contents: write
     steps:
       - name: Download all artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           path: artifacts
           merge-multiple: true
       - name: Upload Wheels and sdist
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           tag_name: ${{ github.event.release.tag_name }}
           files: artifacts/*
@@ -97,9 +134,9 @@ jobs:
       id-token: write # Required for trusted publishing
     steps:
       - name: Download all wheels and sdist
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           path: dist
           merge-multiple: true
       - name: Publish to PyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
+        uses: pypa/gh-action-pypi-publish@dc37677b2e1c63e2034f94d8a5b11f265b73ba33 # v1.14.2
