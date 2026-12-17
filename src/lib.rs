@@ -297,7 +297,9 @@ impl AlignmentData {
     #[inline(always)]
     fn compute_cell_clipped(&self, row: usize, col: usize, score: i32) -> (i32, Direction) {
         let (score, dir) = self.compute_cell(row, col, score);
-        if score < 0 {
+        // A cell worth exactly zero is a stop too: whatever leads up to it
+        // adds nothing, so a local alignment must not begin with it.
+        if score <= 0 {
             (0, Direction::STOP)
         } else {
             (score, dir)
@@ -487,8 +489,10 @@ fn _local_align_core(params: AlignmentParams) -> PyResult<Alignment> {
     let mut max_row = 0;
     let mut max_col = 0;
 
+    // The first cell to reach the maximum ends the alignment. Taking a later
+    // cell that ties it would keep any tail that adds nothing.
     let mut update_max_score = |score: i32, row: usize, col: usize| {
-        if score >= max_score {
+        if score > max_score {
             max_row = row;
             max_col = col;
             max_score = score;

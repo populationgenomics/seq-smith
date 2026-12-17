@@ -204,11 +204,6 @@ def test_many_agrees_with_one_at_a_time(
     assert [(a.score, a.fragments) for a in many] == [(a.score, a.fragments) for a in singles]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="local_align keeps zero-scoring flanks: traceback runs through cells that score exactly 0, "
-    "and a later cell that ties the maximum replaces the earlier one",
-)
 @given(seqa=sequences(), seqb=sequences(), scoring=scorings())
 @example(seqa=dna("ACGGG"), seqb=dna("ATGGG"), scoring=Scoring(1, -1, -2, -1))  # a leading flank: A, then a mismatch
 @example(seqa=dna("GGGTA"), seqb=dna("GGGCA"), scoring=Scoring(1, -1, -2, -1))  # a trailing flank: a mismatch, then A

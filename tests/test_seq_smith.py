@@ -283,8 +283,9 @@ def test_local_align_poly(poly_data: AlignmentData) -> None:
         alignment.fragments,
         poly_data.alphabet,
     )
-    assert aligned_seqa == "ACAA"
-    assert aligned_seqb == "AAAA"
+    # "ACAA" against "AAAA" also scores 2, but its leading match and mismatch cancel out.
+    assert aligned_seqa == "AA"
+    assert aligned_seqb == "AA"
 
 
 def test_global_align_poly(poly_data: AlignmentData) -> None:
