@@ -226,11 +226,6 @@ def test_local_alignment_has_no_worthless_flank(seqa: bytes, seqb: bytes, scorin
         assert sum(units[cut:]) > 0, f"the last {len(units) - cut} units add nothing: {units}"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="a symbol outside the score matrix indexes it unchecked and panics, "
-    "surfacing as pyo3_runtime.PanicException (a BaseException) instead of ValueError",
-)
 @pytest.mark.parametrize("entry_point", list(ENTRY_POINTS))
 @given(
     seqa=sequences(),
@@ -252,8 +247,7 @@ def test_symbol_outside_the_matrix_is_a_value_error(  # noqa: PLR0913
 ) -> None:
     """A sequence the matrix cannot score is rejected as bad input, like every other bad argument.
 
-    The seeded scan only scores the diagonals it seeds, so a bad symbol elsewhere is silently accepted
-    rather than panicking; that fails this property just the same.
+    This includes the seeded scan, which would otherwise only meet a bad symbol on a diagonal it seeds.
     """
     target = bytearray(seqa if in_a else seqb)
     target[position % len(target)] = symbol

@@ -108,6 +108,23 @@ struct Alignment {
     stats: AlignmentStats,
 }
 
+/// Rejects a sequence holding a symbol the score matrix has no row for.
+///
+/// The aligners index the matrix with sequence bytes on their hot paths, so
+/// this is the one place a bad symbol is caught and named.
+fn check_symbols(name: &str, seq: &[u8], alphabet_size: usize) -> PyResult<()> {
+    match seq
+        .iter()
+        .position(|&symbol| symbol as usize >= alphabet_size)
+    {
+        None => Ok(()),
+        Some(pos) => Err(PyErr::new::<pyo3::exceptions::PyValueError, _>(format!(
+            "{name}[{pos}] is {}, but the score matrix only covers symbols below {alphabet_size}.",
+            seq[pos]
+        ))),
+    }
+}
+
 struct AlignmentParams<'a> {
     sa: &'a Vec<u8>,
     sb: &'a Vec<u8>,
@@ -140,6 +157,8 @@ impl<'a> AlignmentParams<'a> {
                 "Score matrix must be square.",
             ));
         }
+        check_symbols("seqa", seqa, rows)?;
+        check_symbols("seqb", seqb, rows)?;
         if gap_open >= 0 {
             return Err(PyErr::new::<pyo3::exceptions::PyValueError, _>(
                 "Gap open penalty must be negative.",
@@ -199,6 +218,8 @@ impl<'a> UngappedAlignmentParams<'a> {
                 "Score matrix must be square.",
             ));
         }
+        check_symbols("seqa", seqa, rows)?;
+        check_symbols("seqb", seqb, rows)?;
         Ok(Self {
             sa: seqa,
             sb: seqb,
