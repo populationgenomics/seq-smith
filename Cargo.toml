@@ -2,6 +2,7 @@
 name = "seq_smith"
 version = "0.6.0"
 edition = "2021"
+license = "MIT"
 
 [dependencies]
 numpy = "0.27.0"
