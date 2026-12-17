@@ -2,8 +2,15 @@ import dataclasses
 
 import numpy as np
 import pytest
+from hypothesis import settings
 
 from seq_smith import encode, make_score_matrix
+
+# The first call into the extension pays for thread-pool start-up, and the oracles are quadratic Python, so
+# no example has a deadline. This is loaded here, before pytest reads `--hypothesis-profile`, so that a
+# profile named on the command line still takes precedence.
+settings.register_profile("seq-smith", deadline=None)
+settings.load_profile("seq-smith")
 
 
 @dataclasses.dataclass
