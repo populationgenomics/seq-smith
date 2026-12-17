@@ -15,34 +15,6 @@ yanked = "deny"
 
 unmaintained = "all"
 
-ignore = [
-    # RUSTSEC-2026-0176: out-of-bounds read in PyList/PyTuple iterator nth /
-    # nth_back. RUSTSEC-2026-0177: missing Sync bound on
-    # PyCFunction::new_closure. Both are fixed in pyo3 >=0.29; this crate pins
-    # ^0.27.1 together with numpy 0.27 and pyo3-stub-gen 0.17, and moving all
-    # three is an API-breaking bump, so it is tracked separately rather than
-    # done blind. Neither API is called from src/: there is no new_closure
-    # call site and no PyList or PyTuple iterator is advanced with nth or
-    # nth_back.
-    # Re-check when pyo3 is upgraded, and delete these.
-    "RUSTSEC-2026-0176",
-    "RUSTSEC-2026-0177",
-
-    # Unmaintained crates, all reached only through pyo3-stub-gen 0.17:
-    # chrono directly, the unic-* crates through the rustpython-parser its
-    # derive macro uses. None has a maintained drop-in, and none is ours to
-    # replace.
-    # Re-check when pyo3-stub-gen is upgraded, and delete the ones that have
-    # left the graph.
-    "RUSTSEC-2026-0543", # chrono
-    "RUSTSEC-2025-0081", # unic-char-property
-    "RUSTSEC-2025-0075", # unic-char-range
-    "RUSTSEC-2025-0080", # unic-common
-    "RUSTSEC-2025-0090", # unic-emoji-char
-    "RUSTSEC-2025-0100", # unic-ucd-ident
-    "RUSTSEC-2025-0098", # unic-ucd-version
-]
-
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"
@@ -66,11 +38,9 @@ deny = [
 allow = [
     "Apache-2.0",
     "Apache-2.0 WITH LLVM-exception",
-    "BSD-2-Clause",     # numpy
-    "CC0-1.0",          # tiny-keccak, a build dependency of rustpython-parser
+    "BSD-2-Clause", # numpy
     "MIT",
     "Unicode-3.0",
-    "Unicode-DFS-2016", # unicode_names2, under rustpython-parser
 ]
 
 [sources]
