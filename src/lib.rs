@@ -3,14 +3,12 @@ use numpy::PyReadonlyArray2;
 use pyo3::prelude::*;
 use pyo3::types::PyBytes;
 use pyo3::wrap_pyfunction;
-use pyo3_stub_gen::{define_stub_info_gatherer, derive::*};
 use rayon::prelude::*;
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap};
 
 /// Represents the type of an alignment fragment.
-#[gen_stub_pyclass_enum]
-#[pyclass(eq)]
+#[pyclass(eq, from_py_object)]
 #[derive(PartialEq, Eq, Debug, Clone, Copy)]
 enum FragmentType {
     AGap = 0,
@@ -25,7 +23,6 @@ enum FragmentType {
 ///     sa_start (int): The starting position in sequence A.
 ///     sb_start (int): The starting position in sequence B.
 ///     len (int): The length of the fragment.
-#[gen_stub_pyclass]
 #[pyclass]
 #[derive(PartialEq, Eq, Debug, Clone)]
 struct AlignmentFragment {
@@ -67,7 +64,6 @@ impl AlignmentFragment {
 }
 
 /// Represents detailed statistics about an alignment.
-#[gen_stub_pyclass]
 #[pyclass]
 #[derive(Debug, Clone, Copy, Default)]
 struct AlignmentStats {
@@ -101,7 +97,6 @@ impl AlignmentStats {
 ///     fragments (list[AlignmentFragment]): A list of alignment fragments.
 ///     score (int): The total score of the alignment.
 ///     stats (AlignmentStats): Statistics about the alignment.
-#[gen_stub_pyclass]
 #[pyclass]
 #[derive(Debug, Clone)]
 struct Alignment {
@@ -530,7 +525,6 @@ fn _local_align_core(params: AlignmentParams) -> PyResult<Alignment> {
 ///
 /// Returns:
 ///     Alignment: An Alignment object containing the score and alignment fragments.
-#[gen_stub_pyfunction]
 #[pyfunction]
 fn local_align<'py>(
     py: Python<'py>,
@@ -551,7 +545,6 @@ fn local_align<'py>(
 }
 
 /// Performs local alignment of one sequence against many sequences in parallel.
-#[gen_stub_pyfunction]
 #[pyfunction]
 #[pyo3(signature = (seqa, seqbs, score_matrix, gap_open, gap_extend, num_threads=None))]
 fn local_align_many<'py>(
@@ -645,7 +638,6 @@ fn _global_align_core(params: AlignmentParams) -> PyResult<Alignment> {
 ///
 /// Returns:
 ///     Alignment: An Alignment object containing the score and alignment fragments.
-#[gen_stub_pyfunction]
 #[pyfunction]
 fn global_align<'py>(
     py: Python<'py>,
@@ -666,7 +658,6 @@ fn global_align<'py>(
 }
 
 /// Performs global alignment of one sequence against many sequences in parallel.
-#[gen_stub_pyfunction]
 #[pyfunction]
 #[pyo3(signature = (seqa, seqbs, score_matrix, gap_open, gap_extend, num_threads=None))]
 fn global_align_many<'py>(
@@ -757,7 +748,6 @@ fn _local_global_align_core(params: AlignmentParams) -> PyResult<Alignment> {
 ///
 /// Returns:
 ///     Alignment: An Alignment object containing the score and alignment fragments.
-#[gen_stub_pyfunction]
 #[pyfunction]
 fn local_global_align<'py>(
     py: Python<'py>,
@@ -778,7 +768,6 @@ fn local_global_align<'py>(
 }
 
 /// Performs local-global alignment of one sequence against many sequences in parallel.
-#[gen_stub_pyfunction]
 #[pyfunction]
 #[pyo3(signature = (seqa, seqbs, score_matrix, gap_open, gap_extend, num_threads=None))]
 fn local_global_align_many<'py>(
@@ -901,7 +890,6 @@ fn _overlap_align_core(params: AlignmentParams) -> PyResult<Alignment> {
 ///
 /// Returns:
 ///     Alignment: An Alignment object containing the score and alignment fragments.
-#[gen_stub_pyfunction]
 #[pyfunction]
 fn overlap_align<'py>(
     py: Python<'py>,
@@ -922,7 +910,6 @@ fn overlap_align<'py>(
 }
 
 /// Performs overlap alignment of one sequence against many sequences in parallel.
-#[gen_stub_pyfunction]
 #[pyfunction]
 #[pyo3(signature = (seqa, seqbs, score_matrix, gap_open, gap_extend, num_threads=None))]
 fn overlap_align_many<'py>(
@@ -1500,12 +1487,11 @@ fn _top_k_ungapped_local_align_kmer_core(
 /// Args:
 ///     seqa (bytes): The first sequence.
 ///     seqb (bytes): The second sequence.
-///     score_matrix (numpy.ndarray): Scorin matrix.
+///     score_matrix (numpy.ndarray): Scoring matrix.
 ///     k (int): Number of alignments to return.
 ///
 /// Returns:
 ///     list[Alignment]: List of top-k non-overlapping alignments.
-#[gen_stub_pyfunction]
 #[pyfunction]
 #[pyo3(signature = (seqa, seqb, score_matrix, k, filter_overlap_a=true, filter_overlap_b=true))]
 fn top_k_ungapped_local_align<'py>(
@@ -1544,7 +1530,6 @@ fn top_k_ungapped_local_align<'py>(
 ///     list[list[Alignment]]: List of alignment lists.
 // The argument list is the Python signature.
 #[allow(clippy::too_many_arguments)]
-#[gen_stub_pyfunction]
 #[pyfunction]
 #[pyo3(signature = (seqa, seqbs, score_matrix, k, num_threads=None, filter_overlap_a=true, filter_overlap_b=true))]
 fn top_k_ungapped_local_align_many<'py>(
@@ -1634,7 +1619,6 @@ fn top_k_ungapped_local_align_many<'py>(
 ///     list[Alignment]: Up to `k` non-overlapping alignments, in descending score order.
 // The argument list is the Python signature.
 #[allow(clippy::too_many_arguments)]
-#[gen_stub_pyfunction]
 #[pyfunction]
 #[pyo3(signature = (seqa, seqb, score_matrix, k, kmer_size, max_hits_per_kmer, max_hit_gap=20, min_kmer_hits_per_span=1, filter_overlap_a=true, filter_overlap_b=true))]
 fn top_k_ungapped_local_align_kmer<'py>(
@@ -1683,9 +1667,7 @@ fn _seq_smith(_py: Python, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_wrapped(wrap_pyfunction!(top_k_ungapped_local_align_kmer))?;
     m.add_class::<Alignment>()?;
     m.add_class::<AlignmentFragment>()?;
+    m.add_class::<AlignmentStats>()?;
     m.add_class::<FragmentType>()?;
     Ok(())
 }
-
-// Define a function to gather stub information
-define_stub_info_gatherer!(stub_info);

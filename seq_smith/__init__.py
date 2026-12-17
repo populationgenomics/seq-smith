@@ -1,6 +1,7 @@
 from ._seq_smith import (
     Alignment,
     AlignmentFragment,
+    AlignmentStats,
     FragmentType,
     global_align,
     global_align_many,
@@ -19,6 +20,7 @@ from .python_utils import decode, encode, format_alignment_ascii, generate_cigar
 __all__ = [
     "Alignment",
     "AlignmentFragment",
+    "AlignmentStats",
     "FragmentType",
     "decode",
     "encode",
