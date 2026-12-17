@@ -507,7 +507,7 @@ fn _local_align_core(params: AlignmentParams) -> PyResult<Alignment> {
     let (fragments, stats) = traceback(&data, &params, max_col, max_row, false, false);
 
     Ok(Alignment {
-        fragments: fragments,
+        fragments,
         score: max_score,
         stats,
     })
@@ -622,7 +622,7 @@ fn _global_align_core(params: AlignmentParams) -> PyResult<Alignment> {
     );
 
     Ok(Alignment {
-        fragments: fragments,
+        fragments,
         score: final_score,
         stats,
     })
@@ -698,7 +698,7 @@ fn global_align_many<'py>(
 fn _local_global_align_core(params: AlignmentParams) -> PyResult<Alignment> {
     let mut data = AlignmentData::new(&params);
 
-    let mut max_score = std::i32::MIN;
+    let mut max_score = i32::MIN;
     let mut max_row = 0;
     let mut max_col = 0;
 
@@ -733,7 +733,7 @@ fn _local_global_align_core(params: AlignmentParams) -> PyResult<Alignment> {
     let (fragments, stats) = traceback(&data, &params, max_col, max_row, false, true);
 
     Ok(Alignment {
-        fragments: fragments,
+        fragments,
         score: max_score,
         stats,
     })
@@ -813,7 +813,7 @@ fn _overlap_align_core(params: AlignmentParams) -> PyResult<Alignment> {
 
     let mut data = AlignmentData::new(&params);
 
-    let mut max_score = std::i32::MIN;
+    let mut max_score = i32::MIN;
     let mut max_row = -1;
     let mut max_col = -1;
 
@@ -858,7 +858,7 @@ fn _overlap_align_core(params: AlignmentParams) -> PyResult<Alignment> {
         update_max_score(data.prev_score[row], row, params.sa.len() - 1);
     }
 
-    if max_score == std::i32::MIN {
+    if max_score == i32::MIN {
         return Ok(Alignment {
             fragments: Vec::new(),
             score: 0,
@@ -875,7 +875,7 @@ fn _overlap_align_core(params: AlignmentParams) -> PyResult<Alignment> {
     );
 
     Ok(Alignment {
-        fragments: fragments,
+        fragments,
         score: max_score,
         stats,
     })
@@ -1074,6 +1074,7 @@ fn backward_to_kadane_reset(
 // along the diagonal at or past which the next span on the same diagonal
 // may safely be processed (= one past the position where Kadane reset, or
 // `max_len` if no reset occurred after `span_end`).
+#[allow(clippy::too_many_arguments)]
 fn process_span_into_candidates(
     params: &UngappedAlignmentParams,
     candidates: &mut BinaryHeap<Candidate>,
@@ -1293,6 +1294,7 @@ fn _top_k_ungapped_local_align_core(
 // two sequences.  HSPs whose match runs are all strictly shorter than
 // `kmer_size` are missed.  For text alphabets and `kmer_size <= 5`, this only
 // occurs at very small HSP scores.
+#[allow(clippy::too_many_arguments)]
 fn _top_k_ungapped_local_align_kmer_core(
     params: UngappedAlignmentParams,
     k: usize,
@@ -1540,6 +1542,8 @@ fn top_k_ungapped_local_align<'py>(
 ///
 /// Returns:
 ///     list[list[Alignment]]: List of alignment lists.
+// The argument list is the Python signature.
+#[allow(clippy::too_many_arguments)]
 #[gen_stub_pyfunction]
 #[pyfunction]
 #[pyo3(signature = (seqa, seqbs, score_matrix, k, num_threads=None, filter_overlap_a=true, filter_overlap_b=true))]
@@ -1628,6 +1632,8 @@ fn top_k_ungapped_local_align_many<'py>(
 ///
 /// Returns:
 ///     list[Alignment]: Up to `k` non-overlapping alignments, in descending score order.
+// The argument list is the Python signature.
+#[allow(clippy::too_many_arguments)]
 #[gen_stub_pyfunction]
 #[pyfunction]
 #[pyo3(signature = (seqa, seqb, score_matrix, k, kmer_size, max_hits_per_kmer, max_hit_gap=20, min_kmer_hits_per_span=1, filter_overlap_a=true, filter_overlap_b=true))]

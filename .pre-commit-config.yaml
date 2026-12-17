@@ -1,5 +1,5 @@
 default_language_version:
-    python: python3.11
+  python: python3.11
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
@@ -35,25 +35,29 @@ repos:
 
   - repo: local
     hooks:
-      - id: rustfmt
-        name: rustfmt
-        entry: rustfmt --check --edition 2021
+      # Rust's mechanical layer; whole-project, fires on any staged Rust or Cargo file.
+      - id: cargo-fmt
+        name: cargo fmt
+        entry: cargo fmt --check
         language: system
-        types: [rust]
+        files: \.rs$|Cargo\.(toml|lock)$
+        pass_filenames: false
+      - id: cargo-clippy
+        name: cargo clippy
+        entry: cargo clippy --locked --all-targets -- -D warnings
+        language: system
+        files: \.rs$|Cargo\.(toml|lock)$
+        pass_filenames: false
 
   - repo: https://github.com/pre-commit/mirrors-mypy
     rev: v1.18.2
     hooks:
       - id: mypy
         exclude: "docs/"
-        args:
-          [
-            --pretty,
-            --show-error-codes,
-            --no-strict-optional,
-            --ignore-missing-imports,
-            --install-types,
-            --non-interactive,
-            --config-file=./pyproject.toml
-          ]
+        args: [--pretty, --show-error-codes, --no-strict-optional, --ignore-missing-imports, --install-types, --non-interactive, --config-file=./pyproject.toml]
         additional_dependencies: [types-PyYAML==6.0.4, types-toml]
+
+  - repo: https://github.com/google/yamlfmt
+    rev: v0.21.0
+    hooks:
+      - id: yamlfmt
