@@ -72,6 +72,42 @@ def align(mode: str, seqa: bytes, seqb: bytes, scoring: Scoring) -> Alignment:
     return ALIGNERS[mode](seqa, seqb, scoring.matrix, scoring.gap_open, scoring.gap_extend)
 
 
+def _one(mode: str) -> Callable[[bytes, bytes, Scoring], object]:
+    return lambda seqa, seqb, scoring: align(mode, seqa, seqb, scoring)
+
+
+def _many(mode: str) -> Callable[[bytes, bytes, Scoring], object]:
+    return lambda seqa, seqb, scoring: MANY_ALIGNERS[mode](
+        seqa,
+        [seqb],
+        scoring.matrix,
+        scoring.gap_open,
+        scoring.gap_extend,
+    )
+
+
+# Every function that scores a pair of sequences, called on one pair.
+ENTRY_POINTS: dict[str, Callable[[bytes, bytes, Scoring], object]] = {
+    **{mode: _one(mode) for mode in MODES},
+    **{f"{mode}_many": _many(mode) for mode in MODES},
+    "ungapped": lambda seqa, seqb, scoring: top_k_ungapped_local_align(seqa, seqb, scoring.matrix, EVERYTHING),
+    "ungapped_many": lambda seqa, seqb, scoring: top_k_ungapped_local_align_many(
+        seqa,
+        [seqb],
+        scoring.matrix,
+        EVERYTHING,
+    ),
+    "ungapped_kmer": lambda seqa, seqb, scoring: top_k_ungapped_local_align_kmer(
+        seqa,
+        seqb,
+        scoring.matrix,
+        EVERYTHING,
+        2,
+        NO_HIT_CAP,
+    ),
+}
+
+
 def spans(alignment: Alignment) -> tuple[tuple[int, int], tuple[int, int]]:
     """The half-open ranges of A and of B that a non-empty alignment covers."""
     first, last = alignment.fragments[0], alignment.fragments[-1]
@@ -192,7 +228,7 @@ def test_local_alignment_has_no_worthless_flank(seqa: bytes, seqb: bytes, scorin
     reason="a symbol outside the score matrix indexes it unchecked and panics, "
     "surfacing as pyo3_runtime.PanicException (a BaseException) instead of ValueError",
 )
-@pytest.mark.parametrize("mode", MODES)
+@pytest.mark.parametrize("entry_point", list(ENTRY_POINTS))
 @given(
     seqa=sequences(),
     seqb=sequences(),
@@ -200,27 +236,27 @@ def test_local_alignment_has_no_worthless_flank(seqa: bytes, seqb: bytes, scorin
     position=st.integers(0, 1000),
     symbol=st.integers(ALPHABET_SIZE, 255),
     in_a=st.booleans(),
-    many=st.booleans(),
 )
+@example(seqa=dna("A"), seqb=dna("A"), scoring=Scoring(1, -1, -2, -1), position=0, symbol=ALPHABET_SIZE, in_a=False)
 def test_symbol_outside_the_matrix_is_a_value_error(  # noqa: PLR0913
-    mode: str,
+    entry_point: str,
     seqa: bytes,
     seqb: bytes,
     scoring: Scoring,
     position: int,
     symbol: int,
     in_a: bool,
-    many: bool,
 ) -> None:
-    """A sequence the matrix cannot score is rejected as bad input, like every other bad argument."""
+    """A sequence the matrix cannot score is rejected as bad input, like every other bad argument.
+
+    The seeded scan only scores the diagonals it seeds, so a bad symbol elsewhere is silently accepted
+    rather than panicking; that fails this property just the same.
+    """
     target = bytearray(seqa if in_a else seqb)
     target[position % len(target)] = symbol
     seqa, seqb = (bytes(target), seqb) if in_a else (seqa, bytes(target))
     try:
-        if many:
-            MANY_ALIGNERS[mode](seqa, [seqb], scoring.matrix, scoring.gap_open, scoring.gap_extend)
-        else:
-            align(mode, seqa, seqb, scoring)
+        ENTRY_POINTS[entry_point](seqa, seqb, scoring)
     except ValueError:
         return
     except BaseException as error:  # noqa: BLE001
