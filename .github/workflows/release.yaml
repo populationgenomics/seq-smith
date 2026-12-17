@@ -16,21 +16,32 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
-
+      # The runner's own Python parses both manifests, so the check needs no tool installed and no
+      # pattern that a second `version =` line could fool.
       - name: Check the tag against pyproject.toml and Cargo.toml
         env:
           TAG: ${{ github.event.release.tag_name }}
         run: |
-          set -euo pipefail
-          python_version="$(uv version --short)"
-          crate_version="$(sed -nE 's/^version = "(.*)"/\1/p' Cargo.toml | head -1)"
-          for version in "$python_version" "$crate_version"; do
-            if [ "v${version}" != "${TAG}" ]; then
-              echo "::error::tag ${TAG} does not match a version: pyproject ${python_version}, crate ${crate_version}"
-              exit 1
-            fi
-          done
+          python3 - <<'PY'
+          import os
+          import sys
+          import tomllib
+
+          def load(path):
+              with open(path, "rb") as manifest:
+                  return tomllib.load(manifest)
+
+          tag = os.environ["TAG"]
+          versions = {
+              "pyproject.toml": load("pyproject.toml")["project"]["version"],
+              "Cargo.toml": load("Cargo.toml")["package"]["version"],
+          }
+          wrong = {path: version for path, version in versions.items() if f"v{version}" != tag}
+          if wrong:
+              print(f"::error::tag {tag} does not match {wrong}")
+              sys.exit(1)
+          print(f"tag {tag} matches {versions}")
+          PY
 
   build_wheels:
     name: Build wheels on ${{ matrix.os }}
