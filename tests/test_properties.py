@@ -10,7 +10,7 @@ import itertools
 from collections.abc import Callable
 
 import pytest
-from hypothesis import example, given, settings
+from hypothesis import example, given
 from hypothesis import strategies as st
 from strategies import (
     ALPHABET,
@@ -44,10 +44,6 @@ from seq_smith import (
     top_k_ungapped_local_align_many,
 )
 
-# The first call into the extension pays for thread-pool start-up, and the oracles are quadratic Python.
-settings.register_profile("seq-smith", deadline=None)
-settings.load_profile("seq-smith")
-
 ALIGNERS: dict[str, Callable[..., Alignment]] = {
     "global": global_align,
     "local": local_align,
@@ -76,6 +72,42 @@ def align(mode: str, seqa: bytes, seqb: bytes, scoring: Scoring) -> Alignment:
     return ALIGNERS[mode](seqa, seqb, scoring.matrix, scoring.gap_open, scoring.gap_extend)
 
 
+def _one(mode: str) -> Callable[[bytes, bytes, Scoring], object]:
+    return lambda seqa, seqb, scoring: align(mode, seqa, seqb, scoring)
+
+
+def _many(mode: str) -> Callable[[bytes, bytes, Scoring], object]:
+    return lambda seqa, seqb, scoring: MANY_ALIGNERS[mode](
+        seqa,
+        [seqb],
+        scoring.matrix,
+        scoring.gap_open,
+        scoring.gap_extend,
+    )
+
+
+# Every function that scores a pair of sequences, called on one pair.
+ENTRY_POINTS: dict[str, Callable[[bytes, bytes, Scoring], object]] = {
+    **{mode: _one(mode) for mode in MODES},
+    **{f"{mode}_many": _many(mode) for mode in MODES},
+    "ungapped": lambda seqa, seqb, scoring: top_k_ungapped_local_align(seqa, seqb, scoring.matrix, EVERYTHING),
+    "ungapped_many": lambda seqa, seqb, scoring: top_k_ungapped_local_align_many(
+        seqa,
+        [seqb],
+        scoring.matrix,
+        EVERYTHING,
+    ),
+    "ungapped_kmer": lambda seqa, seqb, scoring: top_k_ungapped_local_align_kmer(
+        seqa,
+        seqb,
+        scoring.matrix,
+        EVERYTHING,
+        2,
+        NO_HIT_CAP,
+    ),
+}
+
+
 def spans(alignment: Alignment) -> tuple[tuple[int, int], tuple[int, int]]:
     """The half-open ranges of A and of B that a non-empty alignment covers."""
     first, last = alignment.fragments[0], alignment.fragments[-1]
@@ -86,6 +118,24 @@ def spans(alignment: Alignment) -> tuple[tuple[int, int], tuple[int, int]]:
 
 def summary(alignments: list[Alignment]) -> list[tuple[int, int, int, int]]:
     return [(a.score, a.fragments[0].sa_start, a.fragments[0].sb_start, a.fragments[0].len) for a in alignments]
+
+
+def assert_stats_count_the_columns(seqa: bytes, seqb: bytes, alignment: Alignment) -> None:
+    stats = alignment.stats
+    # FragmentType is not hashable, so the census is keyed by position rather than by the enum.
+    kinds = [FragmentType.Match, FragmentType.AGap, FragmentType.BGap]
+    lengths = [0, 0, 0]
+    identical = 0
+    for fragment in alignment.fragments:
+        lengths[kinds.index(fragment.fragment_type)] += fragment.len
+        if fragment.fragment_type == FragmentType.Match:
+            identical += sum(seqa[fragment.sa_start + i] == seqb[fragment.sb_start + i] for i in range(fragment.len))
+    matched, a_gaps, b_gaps = lengths
+    assert stats.num_a_gaps == a_gaps
+    assert stats.num_b_gaps == b_gaps
+    assert stats.num_exact_matches == identical
+    assert stats.num_exact_matches + stats.num_positive_mismatches + stats.num_negative_mismatches == matched
+    assert stats.len == sum(lengths)
 
 
 # --- Gapped aligners ---------------------------------------------------------------------------------------
@@ -136,22 +186,7 @@ def test_alignment_reaches_the_ends_its_mode_requires(mode: str, seqa: bytes, se
 @given(seqa=sequences(), seqb=sequences(), scoring=scorings())
 def test_stats_count_the_columns(mode: str, seqa: bytes, seqb: bytes, scoring: Scoring) -> None:
     """The statistics are a census of the alignment's columns."""
-    alignment = align(mode, seqa, seqb, scoring)
-    stats = alignment.stats
-    # FragmentType is not hashable, so the census is keyed by position rather than by the enum.
-    kinds = [FragmentType.Match, FragmentType.AGap, FragmentType.BGap]
-    lengths = [0, 0, 0]
-    identical = 0
-    for fragment in alignment.fragments:
-        lengths[kinds.index(fragment.fragment_type)] += fragment.len
-        if fragment.fragment_type == FragmentType.Match:
-            identical += sum(seqa[fragment.sa_start + i] == seqb[fragment.sb_start + i] for i in range(fragment.len))
-    matched, a_gaps, b_gaps = lengths
-    assert stats.num_a_gaps == a_gaps
-    assert stats.num_b_gaps == b_gaps
-    assert stats.num_exact_matches == identical
-    assert stats.num_exact_matches + stats.num_positive_mismatches + stats.num_negative_mismatches == matched
-    assert stats.len == sum(lengths)
+    assert_stats_count_the_columns(seqa, seqb, align(mode, seqa, seqb, scoring))
 
 
 @pytest.mark.parametrize("mode", MODES)
@@ -196,7 +231,7 @@ def test_local_alignment_has_no_worthless_flank(seqa: bytes, seqb: bytes, scorin
     reason="a symbol outside the score matrix indexes it unchecked and panics, "
     "surfacing as pyo3_runtime.PanicException (a BaseException) instead of ValueError",
 )
-@pytest.mark.parametrize("mode", MODES)
+@pytest.mark.parametrize("entry_point", list(ENTRY_POINTS))
 @given(
     seqa=sequences(),
     seqb=sequences(),
@@ -204,27 +239,27 @@ def test_local_alignment_has_no_worthless_flank(seqa: bytes, seqb: bytes, scorin
     position=st.integers(0, 1000),
     symbol=st.integers(ALPHABET_SIZE, 255),
     in_a=st.booleans(),
-    many=st.booleans(),
 )
+@example(seqa=dna("A"), seqb=dna("A"), scoring=Scoring(1, -1, -2, -1), position=0, symbol=ALPHABET_SIZE, in_a=False)
 def test_symbol_outside_the_matrix_is_a_value_error(  # noqa: PLR0913
-    mode: str,
+    entry_point: str,
     seqa: bytes,
     seqb: bytes,
     scoring: Scoring,
     position: int,
     symbol: int,
     in_a: bool,
-    many: bool,
 ) -> None:
-    """A sequence the matrix cannot score is rejected as bad input, like every other bad argument."""
+    """A sequence the matrix cannot score is rejected as bad input, like every other bad argument.
+
+    The seeded scan only scores the diagonals it seeds, so a bad symbol elsewhere is silently accepted
+    rather than panicking; that fails this property just the same.
+    """
     target = bytearray(seqa if in_a else seqb)
     target[position % len(target)] = symbol
     seqa, seqb = (bytes(target), seqb) if in_a else (seqa, bytes(target))
     try:
-        if many:
-            MANY_ALIGNERS[mode](seqa, [seqb], scoring.matrix, scoring.gap_open, scoring.gap_extend)
-        else:
-            align(mode, seqa, seqb, scoring)
+        ENTRY_POINTS[entry_point](seqa, seqb, scoring)
     except ValueError:
         return
     except BaseException as error:  # noqa: BLE001
@@ -249,13 +284,15 @@ def test_top_ungapped_alignment_is_the_best_run_on_any_diagonal(pair: tuple[byte
     k=st.integers(0, 12),
     filter_a=st.booleans(),
     filter_b=st.booleans(),
+    threads=st.integers(1, 3),
 )
-def test_ungapped_alignments_are_ranked_valid_and_disjoint(
+def test_ungapped_alignments_are_ranked_valid_and_disjoint(  # noqa: PLR0913
     pair: tuple[bytes, bytes],
     scoring: Scoring,
     k: int,
     filter_a: bool,
     filter_b: bool,
+    threads: int,
 ) -> None:
     """At most `k` single-fragment alignments, best first, each earning its score, none overlapping as asked."""
     seqa, seqb = pair
@@ -277,6 +314,7 @@ def test_ungapped_alignments_are_ranked_valid_and_disjoint(
         assert fragment.fragment_type == FragmentType.Match
         assert alignment.score > 0
         assert sum(unit_scores(seqa, seqb, alignment, scoring)) == alignment.score
+        assert_stats_count_the_columns(seqa, seqb, alignment)
         a_ranges.append((fragment.sa_start, fragment.sa_start + fragment.len))
         b_ranges.append((fragment.sb_start, fragment.sb_start + fragment.len))
     for filtered, ranges in ((filter_a, a_ranges), (filter_b, b_ranges)):
@@ -295,15 +333,22 @@ def test_ungapped_alignments_are_ranked_valid_and_disjoint(
     )
     assert summary(alignments) == summary(everything)[:k]
 
-    (via_many,) = top_k_ungapped_local_align_many(
+    # The parallel entry point returns the same ranking for each B, in input order, whatever the thread count.
+    others = [seqb[::-1], seqa]
+    via_many = top_k_ungapped_local_align_many(
         seqa,
-        [seqb],
+        [seqb, *others],
         scoring.matrix,
         k,
+        num_threads=threads,
         filter_overlap_a=filter_a,
         filter_overlap_b=filter_b,
     )
-    assert summary(via_many) == summary(alignments)
+    singles = [
+        top_k_ungapped_local_align(seqa, other, scoring.matrix, k, filter_overlap_a=filter_a, filter_overlap_b=filter_b)
+        for other in others
+    ]
+    assert [summary(found) for found in via_many] == [summary(found) for found in [alignments, *singles]]
 
 
 @pytest.mark.xfail(
