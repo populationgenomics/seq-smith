@@ -1487,7 +1487,7 @@ fn _top_k_ungapped_local_align_kmer_core(
 /// Args:
 ///     seqa (bytes): The first sequence.
 ///     seqb (bytes): The second sequence.
-///     score_matrix (numpy.ndarray): Scorin matrix.
+///     score_matrix (numpy.ndarray): Scoring matrix.
 ///     k (int): Number of alignments to return.
 ///
 /// Returns:
