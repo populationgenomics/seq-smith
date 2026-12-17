@@ -11,8 +11,6 @@ jobs:
     strategy:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-    env:
-      MACOSX_DEPLOYMENT_TARGET: "10.12"
 
     steps:
       - uses: actions/checkout@v4

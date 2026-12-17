@@ -139,5 +139,12 @@ dmypy.json
 .vscode
 
 # Rust / Cargo
-**/Cargo.lock
+# Cargo.lock is committed: a pinned lockfile is what stops a compromised
+# upstream release from being resolved into a build.
 **/target/
+
+# Wheels built locally by cibuildwheel
+wheelhouse/
+
+# Tool caches
+.ruff_cache/
