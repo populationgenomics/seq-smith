@@ -41,6 +41,14 @@ dev = [
     "twine",
 ]
 
+# Supply-chain age gate: never resolve a release younger than 7 days. Declared in the repo, not only in a
+# global uv config, so CI and contributors inherit the same resolution: a global-only gate makes the lock
+# unreproducible, since uv detects the missing setting off-machine and `--locked` fails. Relative, not a
+# fixed date: the intent is an ongoing "nothing younger than 7 days", not a frozen cutoff. A local relock
+# rolls back a committed version younger than the window; it self-heals as the version ages past it.
+[tool.uv]
+exclude-newer = "7 days"
+
 [project.urls]
 "Homepage" = "https://github.com/folded/seq-smith"
 "Bug Tracker" = "https://github.com/folded/seq-smith/issues"
