@@ -446,23 +446,24 @@ def test_seeded_alignments_are_real_and_never_beat_the_exhaustive_scan(
     )
     scores = [alignment.score for alignment in alignments]
     assert scores == sorted(scores, reverse=True)
+    on_diagonal: dict[int, list[tuple[int, int]]] = {}
     for alignment in alignments:
         (fragment,) = alignment.fragments
         assert sum(unit_scores(seqa, seqb, alignment, scoring)) == alignment.score
         # No run on the alignment's own diagonal scores more than the best run there.
         diagonal = fragment.sa_start - fragment.sb_start
+        on_diagonal.setdefault(diagonal, []).append((fragment.sa_start, fragment.sa_start + fragment.len))
         running = best = 0
         for score in diagonal_scores(seqa, seqb, scoring.matrix, diagonal):
             running = max(running + score, 0)
             best = max(best, running)
         assert alignment.score <= best
+    # Two spans on one diagonal never report the same stretch of it twice.
+    for diagonal, ranges in on_diagonal.items():
+        ordered = sorted(ranges)
+        assert all(end <= start for (_, end), (start, _) in itertools.pairwise(ordered)), (diagonal, ordered)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="a span that starts before the previous span's scan stopped is skipped whole, so the seeds "
-    "in the rest of it are never extended and their alignments are lost",
-)
 @given(
     pair=related_sequences(),
     scoring=scorings(min_mismatch=-3),
@@ -471,7 +472,7 @@ def test_seeded_alignments_are_real_and_never_beat_the_exhaustive_scan(
 )
 # On the main diagonal: 6 matches, 5 mismatches, 2 matches, 3 mismatches, 10 matches. The first span's scan
 # carries on through the 2 matches and stops in the mismatches after them; those 2 matches open the second
-# span, which also holds the run of 10, and it is skipped because it starts before the scan stopped.
+# span, which also holds the run of 10. Skipping that span because it starts before the scan stopped lost the run.
 @example(
     pair=(dna("ACGTACGTACGTACGTACGTACGTAC"), dna("ACGTACACGTATATACACGTACGTAC")),
     scoring=Scoring(1, -1, -2, -1),

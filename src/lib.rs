@@ -1032,6 +1032,7 @@ fn backward_to_kadane_reset(
     params: &UngappedAlignmentParams,
     origin_row: usize,
     origin_col: usize,
+    floor: usize,
     span_start: usize,
     x_drop: i32,
 ) -> usize {
@@ -1039,7 +1040,10 @@ fn backward_to_kadane_reset(
     let mut back_max: i32 = 0;
     let mut new_start: usize = span_start;
     let mut p: usize = span_start;
-    while p > 0 {
+    // Everything before `floor` was scanned by an earlier span on this
+    // diagonal and ended in a reset, so walking into it could only report
+    // the same segment twice.
+    while p > floor {
         p -= 1;
         let val = params.match_score(origin_row + p, origin_col + p);
         back_sum += val;
@@ -1068,11 +1072,13 @@ fn process_span_into_candidates(
     origin_row: usize,
     origin_col: usize,
     max_len: usize,
+    floor: usize,
     span_start: usize,
     span_end: usize,
     x_drop: i32,
 ) -> usize {
-    let new_start = backward_to_kadane_reset(params, origin_row, origin_col, span_start, x_drop);
+    let new_start =
+        backward_to_kadane_reset(params, origin_row, origin_col, floor, span_start, x_drop);
 
     let mut curr_score: i32 = 0;
     let mut segment_start_idx: usize = new_start;
@@ -1434,8 +1440,10 @@ fn _top_k_ungapped_local_align_kmer_core(
     //
     // Dedup: forward Kadane from a span's extension can run past subsequent
     // spans' starts on the same diagonal.  We track `resume_pos` per diagonal
-    // (= position past which the next span may safely be processed) and skip
-    // spans whose `start_pos` is below it.
+    // (= position before which everything has been scanned).  A span that
+    // lies wholly before it is skipped; one that straddles it is scanned
+    // from `resume_pos`, because the earlier scan stopped at the first reset
+    // past its own span and never saw this span's later hits.
     closed_spans.sort_unstable_by_key(|s| (s.diag_idx, s.start_pos));
     let min_count = min_kmer_hits_per_span as u32;
     let mut candidates: BinaryHeap<Candidate> = BinaryHeap::new();
@@ -1451,9 +1459,10 @@ fn _top_k_ungapped_local_align_kmer_core(
         }
         let span_start = span.start_pos as usize;
         let span_end = span.end_pos as usize;
-        if span_start < resume_pos {
+        if span_end + kmer_size <= resume_pos {
             continue;
         }
+        let span_start = span_start.max(resume_pos);
         let diag = (span.diag_idx as i64) - diag_offset;
         let (origin_row, origin_col) = if diag >= 0 {
             (0usize, diag as usize)
@@ -1467,6 +1476,7 @@ fn _top_k_ungapped_local_align_kmer_core(
             origin_row,
             origin_col,
             max_len,
+            resume_pos,
             span_start,
             span_end,
             max_hit_gap as i32,
