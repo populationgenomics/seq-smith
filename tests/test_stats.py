@@ -1,7 +1,7 @@
 import numpy as np
 from conftest import AlignmentData
 
-from seq_smith import encode, global_align
+from seq_smith import AlignmentStats, encode, global_align
 
 
 def test_stats_exact_match(common_data: AlignmentData) -> None:
@@ -15,6 +15,7 @@ def test_stats_exact_match(common_data: AlignmentData) -> None:
         common_data.gap_extend,
     )
 
+    assert isinstance(alignment.stats, AlignmentStats)
     assert alignment.stats.num_exact_matches == 4
     assert alignment.stats.num_positive_mismatches == 0
     assert alignment.stats.num_negative_mismatches == 0
