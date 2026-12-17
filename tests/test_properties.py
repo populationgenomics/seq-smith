@@ -345,14 +345,8 @@ def test_ungapped_alignments_are_ranked_valid_and_disjoint(  # noqa: PLR0913
     assert [summary(found) for found in via_many] == [summary(found) for found in [alignments, *singles]]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="the result vector is allocated with capacity k up front, so a k far above the number of "
-    "candidates panics with 'capacity overflow' instead of returning every candidate",
-)
-# Only values whose allocation request overflows are drawn. A k between "more than there are" and these
-# makes the allocator abort the interpreter, which no test can report.
-@given(pair=related_sequences(max_blocks=4), scoring=scorings(), k=st.integers(2**60, 2**63 - 1))
+# The result used to be allocated with capacity k up front, which panicked or aborted for a large k.
+@given(pair=related_sequences(max_blocks=4), scoring=scorings(), k=st.integers(10**6, 2**63 - 1))
 @example(pair=(dna("A"), dna("A")), scoring=Scoring(1, -1, -2, -1), k=2**62)
 def test_k_beyond_the_candidates_returns_them_all(pair: tuple[bytes, bytes], scoring: Scoring, k: int) -> None:
     """`k` is a limit, not a size: asking for more alignments than exist returns the ones that do."""

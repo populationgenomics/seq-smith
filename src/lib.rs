@@ -1206,7 +1206,8 @@ fn select_top_k_with_overlap_filter(
     filter_overlap_a: bool,
     filter_overlap_b: bool,
 ) -> Vec<Alignment> {
-    let mut alignments: Vec<Alignment> = Vec::with_capacity(k);
+    // `k` is the caller's upper bound, not a size: never reserve more than there are candidates.
+    let mut alignments: Vec<Alignment> = Vec::with_capacity(k.min(candidates.len()));
 
     while alignments.len() < k {
         if let Some(candidate) = candidates.pop() {
