@@ -10,7 +10,7 @@ import itertools
 from collections.abc import Callable
 
 import pytest
-from hypothesis import example, given, settings
+from hypothesis import example, given
 from hypothesis import strategies as st
 from strategies import (
     ALPHABET,
@@ -43,10 +43,6 @@ from seq_smith import (
     top_k_ungapped_local_align_kmer,
     top_k_ungapped_local_align_many,
 )
-
-# The first call into the extension pays for thread-pool start-up, and the oracles are quadratic Python.
-settings.register_profile("seq-smith", deadline=None)
-settings.load_profile("seq-smith")
 
 ALIGNERS: dict[str, Callable[..., Alignment]] = {
     "global": global_align,
