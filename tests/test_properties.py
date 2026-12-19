@@ -226,11 +226,6 @@ def test_local_alignment_has_no_worthless_flank(seqa: bytes, seqb: bytes, scorin
         assert sum(units[cut:]) > 0, f"the last {len(units) - cut} units add nothing: {units}"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="a symbol outside the score matrix indexes it unchecked and panics, "
-    "surfacing as pyo3_runtime.PanicException (a BaseException) instead of ValueError",
-)
 @pytest.mark.parametrize("entry_point", list(ENTRY_POINTS))
 @given(
     seqa=sequences(),
@@ -252,8 +247,7 @@ def test_symbol_outside_the_matrix_is_a_value_error(  # noqa: PLR0913
 ) -> None:
     """A sequence the matrix cannot score is rejected as bad input, like every other bad argument.
 
-    The seeded scan only scores the diagonals it seeds, so a bad symbol elsewhere is silently accepted
-    rather than panicking; that fails this property just the same.
+    This includes the seeded scan, which would otherwise only meet a bad symbol on a diagonal it seeds.
     """
     target = bytearray(seqa if in_a else seqb)
     target[position % len(target)] = symbol
@@ -351,14 +345,8 @@ def test_ungapped_alignments_are_ranked_valid_and_disjoint(  # noqa: PLR0913
     assert [summary(found) for found in via_many] == [summary(found) for found in [alignments, *singles]]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="the result vector is allocated with capacity k up front, so a k far above the number of "
-    "candidates panics with 'capacity overflow' instead of returning every candidate",
-)
-# Only values whose allocation request overflows are drawn. A k between "more than there are" and these
-# makes the allocator abort the interpreter, which no test can report.
-@given(pair=related_sequences(max_blocks=4), scoring=scorings(), k=st.integers(2**60, 2**63 - 1))
+# The result used to be allocated with capacity k up front, which panicked or aborted for a large k.
+@given(pair=related_sequences(max_blocks=4), scoring=scorings(), k=st.integers(10**6, 2**63 - 1))
 @example(pair=(dna("A"), dna("A")), scoring=Scoring(1, -1, -2, -1), k=2**62)
 def test_k_beyond_the_candidates_returns_them_all(pair: tuple[bytes, bytes], scoring: Scoring, k: int) -> None:
     """`k` is a limit, not a size: asking for more alignments than exist returns the ones that do."""
@@ -446,23 +434,24 @@ def test_seeded_alignments_are_real_and_never_beat_the_exhaustive_scan(
     )
     scores = [alignment.score for alignment in alignments]
     assert scores == sorted(scores, reverse=True)
+    on_diagonal: dict[int, list[tuple[int, int]]] = {}
     for alignment in alignments:
         (fragment,) = alignment.fragments
         assert sum(unit_scores(seqa, seqb, alignment, scoring)) == alignment.score
         # No run on the alignment's own diagonal scores more than the best run there.
         diagonal = fragment.sa_start - fragment.sb_start
+        on_diagonal.setdefault(diagonal, []).append((fragment.sa_start, fragment.sa_start + fragment.len))
         running = best = 0
         for score in diagonal_scores(seqa, seqb, scoring.matrix, diagonal):
             running = max(running + score, 0)
             best = max(best, running)
         assert alignment.score <= best
+    # Two spans on one diagonal never report the same stretch of it twice.
+    for diagonal, ranges in on_diagonal.items():
+        ordered = sorted(ranges)
+        assert all(end <= start for (_, end), (start, _) in itertools.pairwise(ordered)), (diagonal, ordered)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="a span that starts before the previous span's scan stopped is skipped whole, so the seeds "
-    "in the rest of it are never extended and their alignments are lost",
-)
 @given(
     pair=related_sequences(),
     scoring=scorings(min_mismatch=-3),
@@ -471,7 +460,7 @@ def test_seeded_alignments_are_real_and_never_beat_the_exhaustive_scan(
 )
 # On the main diagonal: 6 matches, 5 mismatches, 2 matches, 3 mismatches, 10 matches. The first span's scan
 # carries on through the 2 matches and stops in the mismatches after them; those 2 matches open the second
-# span, which also holds the run of 10, and it is skipped because it starts before the scan stopped.
+# span, which also holds the run of 10. Skipping that span because it starts before the scan stopped lost the run.
 @example(
     pair=(dna("ACGTACGTACGTACGTACGTACGTAC"), dna("ACGTACACGTATATACACGTACGTAC")),
     scoring=Scoring(1, -1, -2, -1),
